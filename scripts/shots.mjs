@@ -11,12 +11,14 @@ const types = { '.html': 'text/html', '.js': 'text/javascript', '.ttf': 'font/tt
 // A stand-in for Gumroad, so the real licence code runs without real charges.
 const good = 'AAAAAAAA-BBBBBBBB-CCCCCCCC-DDDDDDDD';
 const fake = http.createServer((q, r) => { let body = ''; q.on('data', (d) => (body += d)); q.on('end', () => {
+  if (q.url === '/v1/messages') { r.setHeader('content-type', 'application/json'); return r.end(JSON.stringify({ content: [{ type: 'text', text: 'Compound growth means you earn money on your earlier earnings too.\n\nSay $100 grows 10% a year. After year one you have $110. In year two you earn 10% of $110, so you gain $11, not $10.\n\nWhat would year three add?' }] })); }
   const f = new URLSearchParams(body), ok = q.url === '/v2/licenses/verify' && f.get('product_id') === 'demo==' && f.get('license_key') === good;
   r.statusCode = ok ? 200 : 404; r.end(JSON.stringify(ok ? { success: true, purchase: { email: 'buyer@example.com', subscription_id: 'x==', refunded: false, chargebacked: false, subscription_ended_at: null, subscription_cancelled_at: null, subscription_failed_at: null } } : { success: false })); }); }).listen(0);
-Object.assign(process.env, { GUMROAD_API_BASE: `http://localhost:${fake.address().port}`, GUMROAD_PRODUCT_ID: 'demo==', GUMROAD_URL: 'https://example.gumroad.com/l/voltfolio' });
-const { default: api } = await import('../netlify/functions/api.mjs');
+Object.assign(process.env, { ANTHROPIC_API_KEY: 'x', ANTHROPIC_BASE_URL: `http://localhost:${fake.address().port}`, GUMROAD_API_BASE: `http://localhost:${fake.address().port}`, GUMROAD_PRODUCT_ID: 'demo==', GUMROAD_URL: 'https://example.gumroad.com/l/voltfolio' });
+const { default: api } = await import('../netlify/functions/api.mjs'), { study } = await import('../netlify/study.mjs');
+const mem = new Map(), counts = { getWithMetadata: async (k) => mem.get(k) ?? null, setJSON: async (k, data) => { mem.set(k, { data, etag: 'x' }); return { modified: true }; } };
 const srv = http.createServer(async (q, r) => {
-  if (q.url.startsWith('/api/')) { let b = ''; for await (const d of q) b += d; const a = await api(new Request(`http://${q.headers.host}${q.url}`, { method: q.method, body: b || undefined })); r.statusCode = a.status; r.setHeader('content-type', 'application/json'); return r.end(await a.text()); } let f = join(root, decodeURIComponent(q.url.split('?')[0])); if (!existsSync(f) || statSync(f).isDirectory()) f = join(root, 'index.html'); r.setHeader('content-type', types[extname(f)] ?? 'application/octet-stream'); r.end(readFileSync(f)); }).listen(0);
+  if (q.url === '/study-api' || q.url.startsWith('/api/')) { let b = ''; for await (const d of q) b += d; const a = await (q.url === '/study-api' ? (r2) => study(r2, counts) : api)(new Request(`http://${q.headers.host}${q.url}`, { method: q.method, body: b || undefined })); r.statusCode = a.status; r.setHeader('content-type', 'application/json'); return r.end(await a.text()); } let f = join(root, decodeURIComponent(q.url.split('?')[0])); if (!existsSync(f) || statSync(f).isDirectory()) f = join(root, 'index.html'); r.setHeader('content-type', types[extname(f)] ?? 'application/octet-stream'); r.end(readFileSync(f)); }).listen(0);
 const url = `http://localhost:${srv.address().port}`;
 const b = await chromium.launch(), errs = new Set();
 
@@ -73,6 +75,13 @@ const flows = {
     await go('/game/growth'); await tap('Lock it in'); await shot('growth');
     await go('/stock/ORBYT'); await tap('Limit order'); await p.getByLabel('Limit price').fill('1'); await p.getByLabel('Amount in dollars').fill('100'); await tap('Place order'); await shot('limit');
   },
+  async study() {
+    const free = await session(seed); await free.go('/study'); await free.shot('study-free');
+    const { p, shot, tap, go } = await session({ ...seed, pro: true }); await p.addInitScript((k) => localStorage.setItem('voltfolio.prokey', k), good);
+    await go('/lesson/zero-2'); await tap('Ask Volt'); await shot('study-age'); await tap(/13 or older/); await shot('study-start'); await tap('Explain this lesson more simply'); await p.getByText('year three').waitFor();
+    await p.getByLabel('Your question').fill('Would it add $12.10?'); await p.getByLabel('Your question').press('Enter'); await p.getByText('Report this answer').nth(1).waitFor(); await shot('study-chat');
+    await tap('Back'); await p.getByRole('button', { name: 'Ask Volt' }).waitFor();
+  },
   async lessons() {
     const { p, tap, go } = await session({ ...seed, pro: true }, undefined, 1); await p.addInitScript((k) => localStorage.setItem('voltfolio.prokey', k), good);
     for (const [l, k] of [['zero-3', 1], ['zero-5', 1], ['zero-6', 1], ['portfolio-3', 1], ['markets-2', 1], ['markets-4', 1], ['trading-2', 0], ['trading-3', 0], ['trading-3', 2], ['earn-5', 1]]) { await go('/lesson/' + l); for (let i = 0; i < k; i++) await tap('Next', { exact: true }); await p.waitForTimeout(150); await p.screenshot({ path: `${raw}/viz-${l}-${k}.png` }); }
@@ -88,7 +97,7 @@ const flows = {
   },
   async small() {
     const { p, go } = await session(seed, { width: 320, height: 568 }, 1);
-    for (const r of ['/', '/play', '/trade', '/you', '/stock/BOBAA', '/course/trading', '/pro', '/game/scam', '/lesson/earn-3']) {
+    for (const r of ['/', '/play', '/trade', '/you', '/stock/BOBAA', '/course/trading', '/pro', '/game/scam', '/lesson/earn-3', '/study']) {
       await go(r); await p.locator('[role=heading]:visible').first().waitFor({ timeout: 15000 }); await p.waitForTimeout(500); await p.screenshot({ path: `${raw}/small${r.replace(/\W/g, '-')}.png` });
       const wide = await p.evaluate(() => [...document.querySelectorAll('div')].filter((e) => { const b = e.getBoundingClientRect(); return b.width && e.innerText?.trim() && b.right > 322 && b.left >= 0 && b.left < 320; }).length);
       if (wide) errs.add(`${r}: ${wide} elements spill past a 320px screen`);

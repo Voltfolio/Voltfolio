@@ -7,6 +7,7 @@ import { Result, useQuiz } from '../../components/quiz';
 import { Bar, Btn, Panel, Screen, T } from '../../components/ui';
 import { lessonById, LESSONS } from '../../data/courses';
 import { SOURCES } from '../../data/sources';
+import { usePurchases } from '../../lib/purchases';
 import { lessonOpen, mergeMissed, useStore } from '../../lib/store';
 import { C, TONE } from '../../lib/theme';
 
@@ -19,7 +20,7 @@ export default function LessonRoute() {
   return <Player key={l.id} l={l} />;
 }
 function Player({ l }: { l: NonNullable<ReturnType<typeof lessonById>> }) {
-  const { earn, s } = useStore();
+  const { earn, s } = useStore(), { web } = usePurchases();
   const tone = TONE[l.course.tone];
   const [card, setCard] = useState(0), [stage, setStage] = useState<'read' | 'quiz' | 'end'>('read');
   const [got, setGot] = useState({ n: 0, xp: 0 });
@@ -46,7 +47,7 @@ function Player({ l }: { l: NonNullable<ReturnType<typeof lessonById>> }) {
   );
   if (stage === 'quiz') return <Screen close title={l.title} footer={quiz.footer}>{quiz.body}</Screen>;
   return (
-    <Screen close title={l.title} scrollRef={scroll} footer={
+    <Screen close title={l.title} scrollRef={scroll} right={web && <Btn ghost small label="Ask Volt" onPress={() => router.push(`/study?lesson=${l.id}`)} />} footer={
       <View style={{ flexDirection: 'row', gap: 10 }}>
         {card > 0 && <Btn ghost label="Back" style={{ width: 104 }} onPress={() => { setCard(card - 1); top(); }} />}
         <Btn color={tone} style={{ flex: 1 }} label={last ? 'Start the quiz' : 'Next'} onPress={() => { if (last) setStage('quiz'); else setCard(card + 1); top(); }} />
