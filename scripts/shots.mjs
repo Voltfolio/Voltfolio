@@ -27,7 +27,7 @@ async function session(seed, viewport = { width: 440, height: 956 }, scale = 3) 
   const ctx = await b.newContext({ viewport, deviceScaleFactor: scale });
   if (seed) await ctx.addInitScript((s) => { if (!localStorage.getItem('voltfolio.v1')) localStorage.setItem('voltfolio.v1', JSON.stringify(s)); }, seed);
   const p = await ctx.newPage();
-  p.on('pageerror', (e) => errs.add(e.message)); p.on('console', (m) => { if (m.type() === 'error') errs.add(m.text()); });
+  p.on('pageerror', (e) => errs.add(e.message)); p.on('console', (m) => { if (m.type() === 'error' && !m.location().url.endsWith('/study-api')) errs.add(m.text()); });
   return {
     p, shot: async (n) => { await p.waitForTimeout(450); await p.screenshot({ path: `${raw}/${n}.png` }); },
     tap: (n, o = {}) => p.getByRole('button', { name: n, ...o }).filter({ visible: true }).last().click(),

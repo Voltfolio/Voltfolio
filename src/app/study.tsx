@@ -57,7 +57,8 @@ export default function Study() {
   const report = (answer: string) => Linking.openURL(`mailto:${CONFIG.supportEmail}?subject=${encodeURIComponent('Study chat problem')}&body=${encodeURIComponent(`What was wrong with this answer?\n\n\nVolt said:\n${answer}`)}`).catch(() => {});
   const starts = l ? ['Explain this lesson more simply', 'Give me a real-life example', 'Quiz me on this lesson'] : ['What is compound growth?', 'How do I spot a scam?', 'Quiz me on investing basics'];
   return (
-    <Screen title="Study with Volt" scrollRef={scroll} footer={
+    // The key matters: on the web a ScrollView only attaches its ref when it first mounts.
+    <Screen key="chat" title="Study with Volt" scrollRef={scroll} footer={
       <View style={{ gap: 6 }}>
         <View style={{ flexDirection: 'row', gap: 10, alignItems: 'flex-end' }}>
           <TextInput accessibilityLabel="Your question" value={text} onChangeText={setText} maxLength={MAX} placeholder="Ask about a money idea" placeholderTextColor={C.mute} onSubmitEditing={() => send(text)} submitBehavior="submit" returnKeyType="send" style={{ flex: 1, minWidth: 0, minHeight: 48, backgroundColor: C.panel, color: C.ink, fontFamily: F.body, fontSize: 16, padding: 13 }} />
