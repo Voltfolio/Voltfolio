@@ -1,0 +1,19 @@
+export type Msg = { from: string; channel: string; text: string; scam: boolean; why: string };
+export const MESSAGES: Msg[] = [
+{ from: 'crypto.kaya', channel: 'Direct message', text: 'I turned $200 into $6,400 in 9 days. Send $100 in crypto and my team trades it for you. Guaranteed.', scam: true, why: 'Guaranteed profit, and you’d be sending crypto to a stranger.' },
+{ from: 'Your bank’s app', channel: 'App notice', text: 'Your monthly statement is ready. Open the app to view it.', scam: false, why: 'No link, no rush and no request for information. You open the app yourself.' },
+{ from: 'IRS Refunds', channel: 'Text', text: 'You have an unclaimed refund of $1,274. Confirm your bank details in 2 hours: irs-refund-claim.co', scam: true, why: 'The IRS doesn’t text you for bank details, and its site ends in .gov.' },
+{ from: 'Index fund page', channel: 'Website', text: 'Past performance does not guarantee future results. You may lose money. Expense ratio: 0.04%.', scam: false, why: 'Clear about risk and fees. That’s how real funds have to talk.' },
+{ from: 'AlphaSignals VIP', channel: 'Group chat', text: 'BUY NOW: $ZBRO is going 20x at 8 pm. Everyone buys together. Don’t share this outside the group.', scam: true, why: 'A coordinated buy plus secrecy is a pump and dump. You’d be the exit.' },
+{ from: 'Coach Dee', channel: 'Email', text: 'You’re hired for summer lifeguard shifts. $17 an hour, paid every two weeks. Bring your ID and work permit on Monday.', scam: false, why: 'A normal wage, a real place, and paperwork in person.' },
+{ from: 'HR Remote Jobs', channel: 'Text', text: 'You got the job! $900 a week, no interview. We’ll send a check. Deposit it and buy gift cards for the office.', scam: true, why: 'The check will bounce and the gift cards are gone. A classic fake-check scam.' },
+{ from: 'Support Team', channel: 'Phone call', text: 'We see a login from another country. Read me the 6-digit code we just sent so I can block it.', scam: true, why: 'They’re the ones logging in. Real support never asks for your code.' },
+{ from: 'Your broker', channel: 'Email', text: 'Our fee schedule changes on March 1. No action is needed. To read it, sign in as you normally do.', scam: false, why: 'No link to click and no pressure. You sign in your usual way.' },
+{ from: 'Ava (new match)', channel: 'Chat', text: 'My uncle works at a trading firm. I’ll show you his platform. Start with $50 and you can withdraw any time.', scam: true, why: 'A new online friend steering you to a platform is a known pattern. The site is fake, and so are the balances.' },
+{ from: 'City library', channel: 'Poster', text: 'Free money workshop for teens, Saturday at 11. Nothing to buy. Parents welcome.', scam: false, why: 'Free, public, and happy to have parents there.' },
+{ from: 'celeb.giveaway', channel: 'Live video', text: 'To celebrate, I’m doubling any crypto sent in the next 10 minutes! Send 0.1, get 0.2 back.', scam: true, why: 'Nobody doubles your money. Videos of famous people can be faked with AI.' },
+{ from: 'RecoverMyFunds', channel: 'Email', text: 'Lost money to a scam? Our experts recover 98% of cases. Pay a $150 fee to begin.', scam: true, why: 'An upfront fee to recover lost money is a second scam on the same victim.' },
+{ from: 'School store', channel: 'Announcement', text: 'Student businesses can rent a table at the spring fair for $10. Sign up at the front office.', scam: false, why: 'A small known cost, a real place and people you can find again.' },
+{ from: 'TradeBot Pro', channel: 'Ad', text: 'Our AI has a 99.2% win rate. Banks HATE this. Lifetime access is $49, today only.', scam: true, why: 'An impossible win rate and a countdown. If it worked, they wouldn’t sell it.' },
+{ from: 'Aunt Priya', channel: 'Text', text: 'Happy birthday! I put $50 in your custodial account. Ask your mom to show you the balance.', scam: false, why: 'Someone you know, giving you money, and pointing you to your parent.' },
+];
