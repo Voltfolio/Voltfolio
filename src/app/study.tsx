@@ -68,7 +68,7 @@ export default function Study() {
       </View>}>
       {!list.length && <View><Volt size={96} /><T k="h1" style={{ marginTop: 16 }}>{l ? l.title : 'What are you stuck on?'}</T><T c={C.mute} style={{ marginTop: 8 }}>{l ? 'Ask me anything about this lesson.' : 'I’m Volt, an AI study helper. Ask me about any money idea.'}</T>
         <View style={{ gap: 10, marginTop: 22 }}>{starts.map((x) => <Btn key={x} ghost small label={x} disabled={busy} onPress={() => send(x)} />)}</View></View>}
-      <View style={{ gap: 14 }} accessibilityLiveRegion="polite">
+      <View style={{ gap: 14, marginTop: list.length ? 0 : 20 }} accessibilityLiveRegion="polite">
         {list.map((m, i) => m.role === 'user'
           ? <Panel key={i} color={C.volt} cut={12} style={{ alignSelf: 'flex-end', maxWidth: '86%', paddingVertical: 12, paddingHorizontal: 16 }}><T c={C.dark}>{m.text}</T></Panel>
           : <View key={i} style={{ alignSelf: 'flex-start', maxWidth: '94%' }}><Panel cut={12} style={{ paddingVertical: 14, paddingHorizontal: 16 }}><T selectable>{m.text}</T></Panel>
