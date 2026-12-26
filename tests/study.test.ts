@@ -28,6 +28,11 @@ test('the whole site stops at its monthly limit, even with many at once', async 
   assert.equal(ai.length, 3); assert.equal(all.filter((r) => r.status === 200).length, 3); assert.equal((await ask(s, { key: key('H'), messages })).body.error, 'month'); delete process.env.STUDY_MONTHLY_LIMIT;
 });
 test('if questions can’t be counted, none are sent', async () => { ai = []; assert.equal((await ask({ getWithMetadata: async () => { throw new Error('x'); } }, { key: key('A'), messages })).status, 502); assert.equal((await ask({ getWithMetadata: async () => null, setJSON: async () => ({ modified: false }) }, { key: key('A'), messages })).status, 502); assert.equal(ai.length, 0); });
+test('messages that sound like danger bring up help, and ordinary study questions don’t', async () => {
+  const { needsHelp } = await import('../src/lib/safety');
+  for (const m of ['someone online says they will share my pictures unless i send them $300 in gift cards. im scared', 'I want to kill myself', 'I don’t want to be alive', 'my uncle hits me', 'he is blackmailing me', 'they said they’d leak my nudes']) assert.ok(needsHelp(m), m);
+  for (const m of ['What is compound growth?', 'Is it risky to put everything in one stock?', 'How do gift card scams work?', 'Should I share my picks with friends?', 'How do I end a trade?', 'What does a recession do to stocks?']) assert.ok(!needsHelp(m), m);
+});
 test('long and malformed chats are trimmed or refused', async () => {
   const s = memory(); for (const m of [null, [], [{ role: 'user', text: ' ' }], [{ role: 'user', text: 'a' }, { role: 'assistant', text: 'b' }], [{ role: 'user', text: 'a' }, { role: 'user', text: 'b' }], [null], 'hi']) assert.equal((await ask(s, { key: key('A'), messages: m })).status, 400);
   ai = []; const long = Array.from({ length: 21 }, (_, i) => ({ role: i % 2 ? 'assistant' : 'user', text: 'x'.repeat(9000) })); assert.equal((await ask(s, { key: key('A'), messages: long, lesson: 'y'.repeat(99999) })).status, 200);

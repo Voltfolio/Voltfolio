@@ -7,6 +7,7 @@ import { Btn, I, Icon, Panel, Screen, T } from '../components/ui';
 import { lessonById } from '../data/courses';
 import { CONFIG } from '../lib/config';
 import { usePurchases } from '../lib/purchases';
+import { needsHelp } from '../lib/safety';
 import { lessonOpen, useStore } from '../lib/store';
 import { C, F } from '../lib/theme';
 
@@ -22,10 +23,10 @@ export default function Study() {
   const { s } = useStore(), shop = usePurchases();
   const found = lesson ? lessonById(lesson) : undefined, l = found && lessonOpen(s, found.id) ? found : undefined;
   const [ok, setOk] = useState<boolean | null>(null), [list, setList] = useState<Msg[]>([]), [text, setText] = useState('');
-  const [busy, setBusy] = useState(false), [note, setNote] = useState(''), [left, setLeft] = useState<number | null>(null);
+  const [busy, setBusy] = useState(false), [note, setNote] = useState(''), [left, setLeft] = useState<number | null>(null), [help, setHelp] = useState(false);
   const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
   useEffect(() => { AsyncStorage.getItem(AGE).then((v) => setOk(v === '1')).catch(() => setOk(false)); }, []);
-  useEffect(() => { if (list.length || note) setTimeout(() => scroll.current?.scrollToEnd({ animated: true }), 60); }, [list, busy, note]);
+  useEffect(() => { if (!list.length && !note) return; const t = setTimeout(() => scroll.current?.scrollToEnd({ animated: false }), 80); return () => clearTimeout(t); }, [list, busy, note, help]);
 
   if (!shop.web) return <Redirect href="/" />;
   if (!s.pro) return <Screen title="Study with Volt" footer={<Btn label="See Pro" onPress={() => router.push('/pro')} />}><Volt size={120} /><T k="h1" style={{ marginTop: 20 }}>Stuck on a lesson? Ask Volt.</T><T style={{ marginTop: 10 }}>Volt is an AI study helper. It explains ideas another way, gives examples and quizzes you. It’s part of Pro.</T></Screen>;
@@ -41,6 +42,7 @@ export default function Study() {
     if (!q || busy) return;
     const next: Msg[] = [...list, { role: 'user', text: q }];
     setList(next); setText(''); setNote(''); setBusy(true);
+    if (needsHelp(q)) setHelp(true); // shown at once, whatever the AI does
     try {
       const r = await fetch('/study-api', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key: shop.proKey, messages: next, lesson: l && `${l.title}\n${l.cards.map((c) => `${c.h}: ${c.b}`).join('\n')}` }) });
       const d = await r.json();
@@ -70,6 +72,10 @@ export default function Study() {
           ? <Panel key={i} color={C.volt} cut={12} style={{ alignSelf: 'flex-end', maxWidth: '86%', paddingVertical: 12, paddingHorizontal: 16 }}><T c={C.dark}>{m.text}</T></Panel>
           : <View key={i} style={{ alignSelf: 'flex-start', maxWidth: '94%' }}><Panel cut={12} style={{ paddingVertical: 14, paddingHorizontal: 16 }}><T selectable>{m.text}</T></Panel>
             <Pressable accessibilityRole="button" onPress={() => report(m.text)} style={{ minHeight: 36, justifyContent: 'center' }}><T k="small" c={C.mute} style={{ textDecorationLine: 'underline' }}>Report this answer</T></Pressable></View>)}
+        {help && <Panel border={C.coral} cut={12} style={{ padding: 16, gap: 8 }}><T k="h3" c={C.coral}>If you’re scared or in danger, get a person now</T>
+          <T k="small">This isn’t your fault. Tell a parent, teacher or another adult you trust. If you’re in immediate danger, call your local emergency number.</T>
+          <T k="small">If someone wants money or pictures from you: don’t pay, don’t send anything else, keep the messages, then block them.</T>
+          {[['Find a free helpline in your country', 'https://findahelpline.com'], ['In the U.S., call or text 988', 'tel:988'], ['Under 18: get pictures of you taken down', 'https://takeitdown.ncmec.org']].map(([t, u]) => <Pressable key={u} accessibilityRole="link" onPress={() => Linking.openURL(u).catch(() => {})} style={{ minHeight: 40, justifyContent: 'center' }}><T k="small" style={{ textDecorationLine: 'underline' }}>{t}</T></Pressable>)}</Panel>}
         {busy && <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}><ActivityIndicator color={C.volt} /><T k="small" c={C.mute}>Volt is thinking…</T></View>}
         {!!note && <T c={C.sand}>{note}</T>}
       </View>

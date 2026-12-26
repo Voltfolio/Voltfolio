@@ -63,12 +63,15 @@ export async function study(req, store) {
     if (left < 0) return json({ error: 'day' }, 429);
     if (await take(store, `month/${now.slice(0, 7)}`, Number(process.env.STUDY_MONTHLY_LIMIT) || LIMITS.sitePerMonth) < 0) return json({ error: 'month' }, 429);
     const lesson = clean(body.lesson, LIMITS.lesson).replace(/<\/?lesson>/gi, '');
-    const r = await fetch(`${base}/v1/messages`, {
-      method: 'POST', signal: AbortSignal.timeout(25000),
+    const ask = () => fetch(`${base}/v1/messages`, {
+      method: 'POST', signal: AbortSignal.timeout(12000),
       headers: { 'content-type': 'application/json', 'x-api-key': token, 'anthropic-version': '2023-06-01' },
       body: JSON.stringify({ model: 'claude-haiku-5-5', max_tokens: 600, thinking: { type: 'disabled' }, system: lesson ? `${RULES}\n\nThe student is on this lesson:\n<lesson>\n${lesson}\n</lesson>` : RULES, messages }),
     });
-    if (!r.ok) throw new Error(`AI ${r.status}`);
+    let r = await ask();
+    if (r.status === 429 || r.status >= 500) { await new Promise((f) => setTimeout(f, 600)); r = await ask(); } // brief hiccups are common
+    // Logs the provider's reason, never the chat.
+    if (!r.ok) { const e = await r.json().catch(() => null); throw new Error(`AI ${r.status} ${String(e?.error?.type ?? '').slice(0, 60)} ${String(e?.error?.message ?? '').slice(0, 160)}`); }
     const d = await r.json();
     const text = (d.content ?? []).filter((c) => c.type === 'text').map((c) => c.text).join('').trim();
     return json({ text: text || 'I can’t help with that one. Ask me about something in your lessons?', left });

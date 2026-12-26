@@ -11,6 +11,7 @@ const types = { '.html': 'text/html', '.js': 'text/javascript', '.ttf': 'font/tt
 // A stand-in for Gumroad, so the real licence code runs without real charges.
 const good = 'AAAAAAAA-BBBBBBBB-CCCCCCCC-DDDDDDDD';
 const fake = http.createServer((q, r) => { let body = ''; q.on('data', (d) => (body += d)); q.on('end', () => {
+  if (q.url === '/v1/messages' && body.includes('scared')) { r.statusCode = 500; return r.end('{}'); }
   if (q.url === '/v1/messages') { r.setHeader('content-type', 'application/json'); return r.end(JSON.stringify({ content: [{ type: 'text', text: 'Compound growth means you earn money on your earlier earnings too.\n\nSay $100 grows 10% a year. After year one you have $110. In year two you earn 10% of $110, so you gain $11, not $10.\n\nWhat would year three add?' }] })); }
   const f = new URLSearchParams(body), ok = q.url === '/v2/licenses/verify' && f.get('product_id') === 'demo==' && f.get('license_key') === good;
   r.statusCode = ok ? 200 : 404; r.end(JSON.stringify(ok ? { success: true, purchase: { email: 'buyer@example.com', subscription_id: 'x==', refunded: false, chargebacked: false, subscription_ended_at: null, subscription_cancelled_at: null, subscription_failed_at: null } } : { success: false })); }); }).listen(0);
@@ -80,6 +81,8 @@ const flows = {
     const { p, shot, tap, go } = await session({ ...seed, pro: true }); await p.addInitScript((k) => localStorage.setItem('voltfolio.prokey', k), good);
     await go('/lesson/zero-2'); await tap('Ask Volt'); await shot('study-age'); await tap(/13 or older/); await shot('study-start'); await tap('Explain this lesson more simply'); await p.getByText('year three').waitFor();
     await p.getByLabel('Your question').fill('Would it add $12.10?'); await p.getByLabel('Your question').press('Enter'); await p.getByText('Report this answer').nth(1).waitFor(); await shot('study-chat');
+    await p.getByLabel('Your question').fill('they will share my pictures unless i pay. im scared'); await tap('Ask', { exact: true }); await p.getByText('get a person now').waitFor(); await p.getByText('couldn’t answer').waitFor(); await shot('study-help');
+    for (const t of ['couldn’t answer just now', 'helpline']) if (!(await p.getByText(t).evaluate((e) => { const b = e.getBoundingClientRect(); return b.top >= 0 && b.bottom < innerHeight - 90; }))) errs.add(`Study chat didn’t scroll to: ${t}`);
     await tap('Back'); await p.getByRole('button', { name: 'Ask Volt' }).waitFor();
   },
   async lessons() {
