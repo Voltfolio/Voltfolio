@@ -12,25 +12,20 @@ npm run ios        # needs a Mac with Xcode
 
 ## The website
 
-The site is static, plus one small function (`netlify/functions/api.mjs`) that sells Pro through Stripe.
+The site is static, plus one small function (`netlify/functions/api.mjs`) that sells Pro through Dodo Payments.
 
-**Publish it (about 30 minutes)**
+The live site is on Netlify and updates on every push to `main`. The free part works without any payment setup, and Pro says "not on sale yet".
 
-1. In [Stripe](https://dashboard.stripe.com), start in **test mode**. Create a product "Voltfolio Pro" with two recurring prices: $29.99 yearly and $4.99 monthly. Copy both price IDs. Under Settings > Billing > Customer portal, turn on cancelling. You must be 18+ or have a parent hold the account.
-2. Create a free [Netlify](https://www.netlify.com) account, then in this folder run:
-   ```bash
-   npm install
-   npx netlify-cli login
-   npx netlify-cli init          # choose "create & configure a new project"
-   npx netlify-cli deploy --build --prod
-   ```
-   The site is live now, with the free part working and Pro marked "not on sale yet".
-3. In Netlify, under Project configuration > Environment variables, add `STRIPE_SECRET_KEY`, `STRIPE_PRICE_YEARLY`, `STRIPE_PRICE_MONTHLY` and `PRO_KEY_SECRET` (make one with `openssl rand -hex 32`, and never change it: that would break every key). Mark the secrets as secret, then deploy again.
-4. Buy Pro with Stripe's test card `4242 4242 4242 4242`. Check unlock, Manage subscription and cancel.
-5. Fill in `supportEmail` in `src/lib/config.ts`, so buyers can reach you, and check the terms and privacy pages.
-6. Switch Stripe to live mode, replace the key and both price IDs, and deploy again.
+**Sell Pro**
 
-Good to know: buyers get a **Pro key** to unlock other browsers, because there are no accounts. If someone loses it, find their subscription in Stripe and rebuild the key with `makeKey`. Lesson text ships with the site, so a determined person could dig out Pro content. Website and phone app subscriptions are separate. Sales tax rules vary: look at Stripe Tax before selling widely.
+1. **Ask first.** Dodo's [acceptance policy](https://docs.dodopayments.com/miscellaneous/merchant-acceptance) limits investing and "wealth-building" courses. Email compliance@dodopayments.com and get a written yes before relying on it.
+2. Create a [Dodo Payments](https://dodopayments.com) account and stay in **test mode**. Add two subscription products: $29.99 every 1 year and $4.99 every 1 month. Set the subscription period to 20 years, so they renew until cancelled. Copy both product IDs.
+3. In Netlify, add these environment variables for deploy previews and branch deploys: `DODO_PAYMENTS_API_KEY` (starts `dodo_test_`), `DODO_PRODUCT_YEARLY`, `DODO_PRODUCT_MONTHLY` and `PRO_KEY_SECRET` (make one with `openssl rand -hex 32`, and never change the production one: that would break every key). Mark the key and the secret as secret. Never commit them.
+4. Open the preview and buy Pro with a [test card](https://docs.dodopayments.com/miscellaneous/testing-process). Check unlock, Manage subscription and cancel.
+5. Finish Dodo's identity, bank and website checks. The site needs a refund policy for this.
+6. Make the same products in live mode, add the live key and IDs for production, and deploy.
+
+Good to know: a test key is refused on the public site, because test cards are free. Buyers get a **Pro key** to unlock other browsers, because there are no accounts. If someone loses it, find their subscription in Dodo and rebuild the key with `makeKey`. Renewals on Indian cards and UPI take about two days to clear. Lesson text ships with the site, so a determined person could dig out Pro content. Website and phone app subscriptions are separate.
 
 ## Launch checklist (App Store)
 

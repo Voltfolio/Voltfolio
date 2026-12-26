@@ -1,11 +1,12 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import type { Plan, Purchases } from './purchases.types';
+import { CONFIG } from './config';
 import { useStore } from './store';
 
 const Ctx = createContext<Purchases>(null as never);
 export const usePurchases = () => useContext(Ctx);
-const KEY = 'voltfolio.prokey';
+const KEY = 'voltfolio.prokey', PENDING = 'voltfolio.checkout', PENDING_DAYS = 3;
 
 /** Calls the site's own payment service (netlify/functions/api.mjs). Throws if it can't answer. */
 async function api<R>(name: string, body?: object): Promise<R> {
@@ -14,7 +15,7 @@ async function api<R>(name: string, body?: object): Promise<R> {
   return r.json();
 }
 
-/** Website subscriptions through Stripe Checkout. A signed Pro key, kept in this browser, proves the purchase. */
+/** Website subscriptions through Dodo Payments checkout. A signed Pro key, kept in this browser, proves the purchase. */
 export function PurchasesProvider({ children }: { children: React.ReactNode }) {
   const { set, ready } = useStore();
   const [plans, setPlans] = useState<Plan[]>([]), [loading, setLoading] = useState(true);
@@ -32,18 +33,20 @@ export function PurchasesProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!ready) return;
     load();
-    const session = new URLSearchParams(window.location.search).get('session_id');
+    const paid = new URLSearchParams(window.location.search).get('paid');
     (async () => {
-      if (session) {
-        // Back from Stripe: swap the finished checkout for a Pro key.
+      // An unfinished checkout from this browser. Checked on every visit, in case the buyer closed the tab after paying.
+      const [session, at] = ((await AsyncStorage.getItem(PENDING).catch(() => null)) ?? '').split('|');
+      if (session && Date.now() - Number(at) < PENDING_DAYS * 864e5) {
         try {
           await accept((await api<{ key: string }>('claim', { session })).key);
+          await AsyncStorage.removeItem(PENDING).catch(() => {});
           setMessage('Payment received. Everything is unlocked.');
-          window.history.replaceState(window.history.state, '', '/pro');
-        } catch { setMessage('We couldn’t confirm your payment yet. Wait a minute, then refresh this page.'); }
-        return;
+          return;
+        } catch { /* not paid, or not confirmed yet */ }
       }
       const key = await AsyncStorage.getItem(KEY).catch(() => null);
+      if (!key && paid) setMessage(paid === 'no' ? 'That payment didn’t go through. Please try again.' : `We couldn’t confirm your payment yet. Wait a minute, then refresh this page. Still stuck? Write to ${CONFIG.supportEmail}.`);
       if (!key) return setPro(false);
       setKey(key);
       // If the service can't be reached, keep the last known answer.
@@ -55,7 +58,11 @@ export function PurchasesProvider({ children }: { children: React.ReactNode }) {
     plans, busy, message, connected: loading, web: true, proKey,
     buy: async (plan) => {
       setBusy(true); setMessage('');
-      try { window.location.assign((await api<{ url: string }>('checkout', { plan })).url); }
+      try {
+        const r = await api<{ url: string; session: string }>('checkout', { plan });
+        await AsyncStorage.setItem(PENDING, `${r.session}|${Date.now()}`);
+        window.location.assign(r.url);
+      }
       catch { setMessage('We couldn’t open checkout. You weren’t charged. Please try again.'); setBusy(false); }
     },
     redeem: async (raw) => {

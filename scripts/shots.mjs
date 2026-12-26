@@ -8,20 +8,23 @@ const { chromium } = createRequire(import.meta.url)('playwright');
 const root = 'dist-web', raw = process.argv[2] ?? '.shots', store = 'store/screenshots';
 mkdirSync(raw, { recursive: true }); mkdirSync(store, { recursive: true });
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.ttf': 'font/ttf', '.png': 'image/png' };
-// A stand-in for Stripe, so the real payment code runs without real charges.
-const subs = { sub_demo1: { id: 'sub_demo1', status: 'active', customer: 'cus_1' } };
-const fake = http.createServer((q, r) => { const u = q.url.replace('/v1/', ''), send = (o, c = 200) => { r.statusCode = c; r.end(JSON.stringify(o)); };
+// A stand-in for Dodo Payments, so the real payment code runs without real charges.
+const subs = { sub_demo1: { subscription_id: 'sub_demo1', status: 'active', product_id: 'pdt_year', customer: { customer_id: 'cus_1' } } };
+const price = (cents, every) => ({ price: { type: 'recurring_price', price: cents, currency: 'USD', payment_frequency_count: 1, payment_frequency_interval: every } });
+let paid = true; // false: the buyer opened checkout but hasn't paid
+const fake = http.createServer((q, r) => { const u = q.url.slice(1), send = (o, c = 200) => { r.statusCode = c; r.end(JSON.stringify(o)); };
   let body = ''; q.on('data', (d) => (body += d)); q.on('end', () => {
-    if (q.headers.authorization !== 'Bearer sk_test_fake') return send({ error: { message: 'bad key' } }, 401);
-    if (u.startsWith('prices/')) return send({ unit_amount: u.includes('year') ? 2999 : 499, currency: 'usd' });
-    if (u === 'checkout/sessions') return send({ url: new URLSearchParams(body).get('success_url').replace('{CHECKOUT_SESSION_ID}', 'cs_paid') });
-    if (u === 'checkout/sessions/cs_paid') return send({ mode: 'subscription', status: 'complete', subscription: 'sub_demo1' });
-    if (u.startsWith('subscriptions/')) return send(subs[u.split('/')[1]] ?? { error: { message: 'none' } }, subs[u.split('/')[1]] ? 200 : 404);
-    send({ error: { message: 'unknown' } }, 404); }); }).listen(0);
-Object.assign(process.env, { STRIPE_API_BASE: `http://localhost:${fake.address().port}`, STRIPE_SECRET_KEY: 'sk_test_fake', STRIPE_PRICE_YEARLY: 'price_year', STRIPE_PRICE_MONTHLY: 'price_month', PRO_KEY_SECRET: 'x'.repeat(40) });
+    if (q.headers.authorization !== 'Bearer dodo_test_fake') return send({ message: 'bad key' }, 401);
+    if (u.startsWith('products/')) return send(u.includes('year') ? price(2999, 'Year') : price(499, 'Month'));
+    if (u === 'checkouts' && q.method === 'POST') { const back = JSON.parse(body).return_url; return send({ session_id: 'cks_demo', checkout_url: paid ? `${back}?subscription_id=sub_demo1&status=active&email=buyer%40example.com` : `${back.replace('/api/return', '')}/glossary` }); }
+    if (u === 'checkouts/cks_demo') return send({ id: 'cks_demo', payment_id: paid ? 'pay_1' : null });
+    if (u === 'payments/pay_1') return send({ payment_id: 'pay_1', subscription_id: 'sub_demo1' });
+    if (u.startsWith('subscriptions/')) return send(subs[u.split('/')[1]] ?? { message: 'none' }, subs[u.split('/')[1]] ? 200 : 404);
+    send({ message: 'unknown' }, 404); }); }).listen(0);
+Object.assign(process.env, { DODO_API_BASE: `http://localhost:${fake.address().port}`, DODO_PAYMENTS_API_KEY: 'dodo_test_fake', DODO_PRODUCT_YEARLY: 'pdt_year', DODO_PRODUCT_MONTHLY: 'pdt_month', PRO_KEY_SECRET: 'x'.repeat(40) });
 const { default: api } = await import('../netlify/functions/api.mjs');
 const srv = http.createServer(async (q, r) => {
-  if (q.url.startsWith('/api/')) { let b = ''; for await (const d of q) b += d; const a = await api(new Request(`http://${q.headers.host}${q.url}`, { method: q.method, body: b || undefined })); r.statusCode = a.status; r.setHeader('content-type', 'application/json'); return r.end(await a.text()); } let f = join(root, decodeURIComponent(q.url.split('?')[0])); if (!existsSync(f) || statSync(f).isDirectory()) f = join(root, 'index.html'); r.setHeader('content-type', types[extname(f)] ?? 'application/octet-stream'); r.end(readFileSync(f)); }).listen(0);
+  if (q.url.startsWith('/api/')) { let b = ''; for await (const d of q) b += d; const a = await api(new Request(`http://${q.headers.host}${q.url}`, { method: q.method, body: b || undefined })); r.statusCode = a.status; a.headers.forEach((v, k) => r.setHeader(k, v)); return r.end(await a.text()); } let f = join(root, decodeURIComponent(q.url.split('?')[0])); if (!existsSync(f) || statSync(f).isDirectory()) f = join(root, 'index.html'); r.setHeader('content-type', types[extname(f)] ?? 'application/octet-stream'); r.end(readFileSync(f)); }).listen(0);
 const url = `http://localhost:${srv.address().port}`;
 const b = await chromium.launch(), errs = new Set();
 
@@ -29,7 +32,8 @@ async function session(seed, viewport = { width: 440, height: 956 }, scale = 3) 
   const ctx = await b.newContext({ viewport, deviceScaleFactor: scale });
   if (seed) await ctx.addInitScript((s) => { if (!localStorage.getItem('voltfolio.v1')) localStorage.setItem('voltfolio.v1', JSON.stringify(s)); }, seed);
   const p = await ctx.newPage();
-  p.on('pageerror', (e) => errs.add(e.message)); p.on('console', (m) => { if (m.type() === 'error') errs.add(m.text()); });
+  p.on('pageerror', (e) => errs.add(e.message)); p.on('console', (m) => { if (m.type() === 'error' && !m.text().includes('402')) // 402: checkout not paid yet, which one flow does on purpose
+    errs.add(m.text()); });
   return {
     p, shot: async (n) => { await p.waitForTimeout(450); await p.screenshot({ path: `${raw}/${n}.png` }); },
     tap: (n, o = {}) => p.getByRole('button', { name: n, ...o }).filter({ visible: true }).last().click(),
@@ -73,11 +77,16 @@ const flows = {
     const { shot, tap, go, p } = await session(seed);
     await go('/pro'); await p.getByText('$29.99').first().waitFor(); await shot('pro'); await tap('Subscribe'); await p.getByText('Your Pro key').waitFor({ timeout: 15000 }); await shot('paid');
     const key = (await p.evaluate(() => localStorage.getItem('voltfolio.prokey')));
-    if (p.url().includes('session_id')) errs.add('Checkout id was left in the address bar');
+    if (/email|subscription_id/.test(p.url())) errs.add('The buyer’s details were left in the address bar');
+    await go('/pro?paid=yes'); await p.getByText('Your Pro key').waitFor(); if (await p.getByText('couldn’t confirm').count()) errs.add('Refreshing after payment shows a false warning');
+    const no = await session(seed); await no.go('/pro?paid=no'); await no.p.getByText('didn’t go through').waitFor();
     const two = await session(seed); await two.go('/pro'); await two.tap('I have a Pro key'); await two.p.getByLabel('Pro key').fill('sub_demo1.forged'); await two.tap('Unlock with this key'); await two.p.getByText('isn’t right').waitFor();
     await two.p.getByLabel('Pro key').fill(key); await two.tap('Unlock with this key'); await two.p.getByText('Your Pro key').waitFor();
     await two.p.evaluate(() => localStorage.removeItem('voltfolio.prokey')); await two.go('/pro'); await two.p.getByRole('button', { name: 'Subscribe' }).waitFor(); // no key, no Pro
-    subs.sub_ended = { id: 'sub_ended', status: 'canceled', customer: 'cus_1' };
+    // Paid, then closed the tab before coming back: the next visit still unlocks Pro. Nothing unlocks before payment.
+    paid = false; const three = await session(seed); await three.go('/pro'); await three.p.getByText('$29.99').first().waitFor(); await three.tap('Subscribe'); await three.p.waitForURL('**/glossary');
+    await three.go('/pro'); await three.p.getByText('$29.99').first().waitFor(); if (await three.p.getByText('Your Pro key').count()) errs.add('Pro unlocked without payment');
+    paid = true; await three.go('/pro'); await three.p.getByText('Your Pro key').waitFor();
     await go('/game/time'); await tap('Begin year 1'); await tap('Live year 2'); await shot('time'); for (let i = 3; i <= 10; i++) await tap(`Live year ${i}`, { exact: true }); await shot('time-end');
     await go('/game/growth'); await tap('Lock it in'); await shot('growth');
     await go('/stock/ORBYT'); await tap('Limit order'); await p.getByLabel('Limit price').fill('1'); await p.getByLabel('Amount in dollars').fill('100'); await tap('Place order'); await shot('limit');
