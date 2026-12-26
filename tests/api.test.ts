@@ -1,33 +1,31 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-const setup = { STRIPE_SECRET_KEY: 'sk', STRIPE_PRICE_YEARLY: 'price_y', STRIPE_PRICE_MONTHLY: 'price_m', PRO_KEY_SECRET: 'k'.repeat(32) };
-const subs: Record<string, string> = { sub_ok: 'active', sub_late: 'past_due', sub_gone: 'canceled' };
-const sessions: Record<string, object> = {
-  cs_ok: { mode: 'subscription', status: 'complete', subscription: 'sub_ok' }, cs_open: { mode: 'subscription', status: 'open', subscription: null }, cs_gone: { mode: 'subscription', status: 'complete', subscription: 'sub_gone' },
+const day = 864e5, at = (n: number) => new Date(Date.now() + n * day).toISOString();
+const key = (c: string) => Array(4).fill(c.repeat(8)).join('-');
+const sales: Record<string, object> = {
+  [key('A')]: {}, [key('B')]: { refunded: true }, [key('C')]: { subscription_cancelled_at: at(9) }, [key('D')]: { subscription_cancelled_at: at(-1) }, [key('E')]: { subscription_ended_at: at(-1) },
+  [key('F')]: { subscription_failed_at: at(-1) }, [key('G')]: { chargebacked: true }, [key('H')]: { disputed: true }, [key('J')]: { disputed: true, dispute_won: true },
 };
-globalThis.fetch = (async (u: string) => {
-  const p = String(u).split('/v1/')[1], id = p.split('/').pop()!;
-  const o = p.startsWith('subscriptions/') ? subs[id] && { id, status: subs[id], customer: 'cus' } : p.startsWith('checkout/sessions/') ? sessions[id] : p === 'checkout/sessions' ? { url: 'https://checkout' } : p.startsWith('billing') ? { url: 'https://portal' } : p.startsWith('prices/') ? { unit_amount: 500, currency: 'jpy' } : null;
-  return new Response(JSON.stringify(o ?? { error: { message: 'none' } }), { status: o ? 200 : 404 });
+let down = false; const sent: URLSearchParams[] = [];
+globalThis.fetch = (async (_: string, init: RequestInit) => {
+  const f = init.body as URLSearchParams; sent.push(f);
+  if (down) return new Response('oops', { status: 500 });
+  const s = sales[f.get('license_key')!];
+  return new Response(JSON.stringify(s ? { success: true, purchase: { email: 'a@b.c', subscription_id: 'ab==', refunded: false, chargebacked: false, ...s } } : { success: false }), { status: s ? 200 : 404 });
 }) as typeof fetch;
-const load = async () => (await import('../netlify/functions/api.mjs' as string)).default as (r: Request) => Promise<Response>;
-const call = async (n: string, body?: unknown) => { const r = await (await load())(new Request(`https://x.test/api/${n}`, body === undefined ? {} : { method: 'POST', body: JSON.stringify(body) })); return { status: r.status, body: await r.json() as Record<string, any> }; };
+const call = async (n: string, body?: unknown) => { const h = (await import('../netlify/functions/api.mjs' as string)).default; const r: Response = await h(new Request(`https://x.test/api/${n}`, body === undefined ? {} : { method: 'POST', body: JSON.stringify(body) })); return { status: r.status, body: await r.json() as Record<string, any> }; };
 
-test('refuses to run without payment settings', async () => { assert.equal((await call('prices')).status, 503); Object.assign(process.env, setup); assert.equal((await call('prices')).status, 200); });
-test('only a finished, active subscription gets a key', async () => {
-  const r = await call('claim', { session: 'cs_ok' }); assert.match(r.body.key, /^sub_ok\./);
-  assert.deepEqual((await call('status', { key: r.body.key })).body, { active: true, valid: true });
-  assert.equal((await call('claim', { session: 'cs_open' })).status, 402); assert.equal((await call('claim', { session: 'cs_gone' })).status, 402);
-  assert.equal((await call('claim', { session: '../customers' })).status, 400); assert.equal((await call('claim', { session: ['cs_ok'] })).status, 200);
+test('Pro stays off sale until the product is set', async () => { process.env.GUMROAD_URL = ''; const { SHOP } = await import('../netlify/shop.mjs' as string); if (!SHOP.url) assert.equal((await call('prices')).status, 503); Object.assign(process.env, { GUMROAD_URL: 'https://v.gumroad.com/l/p', GUMROAD_PRODUCT_ID: 'id==' }); });
+test('each plan opens the right checkout', async () => { const { plans } = (await call('prices')).body; assert.deepEqual(plans.map((p: any) => [p.period, p.price, p.url]), [['year', '$29.99', 'https://v.gumroad.com/l/p?yearly=true&wanted=true'], ['month', '$4.99', 'https://v.gumroad.com/l/p?monthly=true&wanted=true']]); });
+test('only paid-up keys unlock Pro', async () => {
+  for (const [c, active] of [['A', true], ['B', false], ['C', true], ['D', false], ['E', false], ['F', false], ['G', false], ['H', false], ['J', true]] as const) assert.deepEqual((await call('status', { key: key(c) })).body, { active, valid: true }, c);
+  assert.equal((await call('status', { key: ` ${key('A').toLowerCase()} ` })).body.active, true);
+  assert.equal(sent.at(-1)!.get('product_id'), 'id=='); assert.equal(sent.at(-1)!.get('increment_uses_count'), 'false');
 });
-test('forged, altered or empty keys fail', async () => {
-  const { key } = (await call('claim', { session: 'cs_ok' })).body;
-  for (const k of ['sub_ok', 'sub_ok.', `sub_late.${key.split('.')[1]}`, key.slice(0, -1), '', null, {}]) { assert.equal((await call('status', { key: k })).body.active, false); assert.equal((await call('portal', { key: k })).status, 403); }
-  assert.equal((await call('portal', { key })).body.url, 'https://portal');
+test('made-up keys fail, and junk never reaches Gumroad', async () => {
+  assert.deepEqual((await call('status', { key: key('Z') })).body, { active: false, valid: false });
+  const n = sent.length; for (const k of ['', 'abc', null, {}, [key('A')]]) assert.equal((await call('status', { key: k })).body.valid, false); assert.equal((await call('status', null)).body.valid, false); assert.equal(sent.length, n);
+  assert.equal((await call('portal', { key: key('Z') })).status, 403); assert.equal((await call('portal', { key: key('A') })).body.url, 'https://gumroad.com/subscriptions/ab%3D%3D/manage');
 });
-test('access ends when the subscription does', async () => { const { key } = (await call('claim', { session: 'cs_ok' })).body; subs.sub_ok = 'canceled'; assert.equal((await call('status', { key })).body.active, false); subs.sub_ok = 'active'; });
-test('bad requests are turned away', async () => {
-  assert.equal((await call('checkout', { plan: 'constructor' })).status, 400); assert.equal((await call('checkout', { plan: 'year' })).status, 200);
-  assert.equal((await call('checkout')).status, 405); assert.equal((await call('toString', {})).status, 404); assert.equal((await call('status', null)).body.active, false);
-  assert.equal((await call('prices')).body.plans[0].price, '¥500');
-});
+test('an outage is an error, not a "no"', async () => { down = true; assert.equal((await call('status', { key: key('A') })).status, 502); down = false; });
+test('bad requests are turned away', async () => { assert.equal((await call('status')).status, 405); assert.equal((await call('toString', {})).status, 404); });

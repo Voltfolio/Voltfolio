@@ -5,6 +5,7 @@ import { useStore } from './store';
 
 const Ctx = createContext<Purchases>(null as never);
 export const usePurchases = () => useContext(Ctx);
+type WebPlan = Plan & { url: string };
 const KEY = 'voltfolio.prokey';
 
 /** Calls the site's own payment service (netlify/functions/api.mjs). Throws if it can't answer. */
@@ -14,15 +15,15 @@ async function api<R>(name: string, body?: object): Promise<R> {
   return r.json();
 }
 
-/** Website subscriptions through Stripe Checkout. A signed Pro key, kept in this browser, proves the purchase. */
+/** Website subscriptions through Gumroad. The licence key Gumroad emails the buyer, kept in this browser, proves the purchase. */
 export function PurchasesProvider({ children }: { children: React.ReactNode }) {
   const { set, ready } = useStore();
-  const [plans, setPlans] = useState<Plan[]>([]), [loading, setLoading] = useState(true);
+  const [plans, setPlans] = useState<WebPlan[]>([]), [loading, setLoading] = useState(true);
   const [proKey, setKey] = useState(''), [busy, setBusy] = useState(false), [message, setMessage] = useState('');
   const setPro = useCallback((pro: boolean) => set((s) => (s.pro === pro ? s : { ...s, pro })), [set]);
 
   const load = useCallback(() => {
-    api<{ plans: Plan[] }>('prices').then((r) => setPlans(r.plans)).catch(() => {}).finally(() => setLoading(false));
+    api<{ plans: WebPlan[] }>('prices').then((r) => setPlans(r.plans)).catch(() => {}).finally(() => setLoading(false));
   }, []);
   const accept = useCallback(async (key: string) => {
     setKey(key); setPro(true);
@@ -32,34 +33,21 @@ export function PurchasesProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!ready) return;
     load();
-    const session = new URLSearchParams(window.location.search).get('session_id');
     (async () => {
-      if (session) {
-        // Back from Stripe: swap the finished checkout for a Pro key.
-        try {
-          await accept((await api<{ key: string }>('claim', { session })).key);
-          setMessage('Payment received. Everything is unlocked.');
-          window.history.replaceState(window.history.state, '', '/pro');
-        } catch { setMessage('We couldn’t confirm your payment yet. Wait a minute, then refresh this page.'); }
-        return;
-      }
       const key = await AsyncStorage.getItem(KEY).catch(() => null);
       if (!key) return setPro(false);
       setKey(key);
       // If the service can't be reached, keep the last known answer.
       try { setPro((await api<{ active: boolean }>('status', { key })).active); } catch { /* offline */ }
     })();
-  }, [ready, load, accept, setPro]);
+  }, [ready, load, setPro]);
 
   const value = useMemo<Purchases>(() => ({
     plans, busy, message, connected: loading, web: true, proKey,
-    buy: async (plan) => {
-      setBusy(true); setMessage('');
-      try { window.location.assign((await api<{ url: string }>('checkout', { plan })).url); }
-      catch { setMessage('We couldn’t open checkout. You weren’t charged. Please try again.'); setBusy(false); }
-    },
+    // Opens Gumroad in this tab: phones block new tabs that open late. The buyer comes back with the key from their receipt.
+    buy: async (id) => { const p = plans.find((x) => x.id === id); if (p) window.location.assign(p.url); },
     redeem: async (raw) => {
-      const key = raw.trim();
+      const key = raw.trim().toUpperCase();
       setBusy(true); setMessage('');
       try {
         const r = await api<{ active: boolean; valid: boolean }>('status', { key });

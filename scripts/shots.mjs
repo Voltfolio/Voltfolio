@@ -8,17 +8,12 @@ const { chromium } = createRequire(import.meta.url)('playwright');
 const root = 'dist-web', raw = process.argv[2] ?? '.shots', store = 'store/screenshots';
 mkdirSync(raw, { recursive: true }); mkdirSync(store, { recursive: true });
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.ttf': 'font/ttf', '.png': 'image/png' };
-// A stand-in for Stripe, so the real payment code runs without real charges.
-const subs = { sub_demo1: { id: 'sub_demo1', status: 'active', customer: 'cus_1' } };
-const fake = http.createServer((q, r) => { const u = q.url.replace('/v1/', ''), send = (o, c = 200) => { r.statusCode = c; r.end(JSON.stringify(o)); };
-  let body = ''; q.on('data', (d) => (body += d)); q.on('end', () => {
-    if (q.headers.authorization !== 'Bearer sk_test_fake') return send({ error: { message: 'bad key' } }, 401);
-    if (u.startsWith('prices/')) return send({ unit_amount: u.includes('year') ? 2999 : 499, currency: 'usd' });
-    if (u === 'checkout/sessions') return send({ url: new URLSearchParams(body).get('success_url').replace('{CHECKOUT_SESSION_ID}', 'cs_paid') });
-    if (u === 'checkout/sessions/cs_paid') return send({ mode: 'subscription', status: 'complete', subscription: 'sub_demo1' });
-    if (u.startsWith('subscriptions/')) return send(subs[u.split('/')[1]] ?? { error: { message: 'none' } }, subs[u.split('/')[1]] ? 200 : 404);
-    send({ error: { message: 'unknown' } }, 404); }); }).listen(0);
-Object.assign(process.env, { STRIPE_API_BASE: `http://localhost:${fake.address().port}`, STRIPE_SECRET_KEY: 'sk_test_fake', STRIPE_PRICE_YEARLY: 'price_year', STRIPE_PRICE_MONTHLY: 'price_month', PRO_KEY_SECRET: 'x'.repeat(40) });
+// A stand-in for Gumroad, so the real licence code runs without real charges.
+const good = 'AAAAAAAA-BBBBBBBB-CCCCCCCC-DDDDDDDD';
+const fake = http.createServer((q, r) => { let body = ''; q.on('data', (d) => (body += d)); q.on('end', () => {
+  const f = new URLSearchParams(body), ok = q.url === '/v2/licenses/verify' && f.get('product_id') === 'demo==' && f.get('license_key') === good;
+  r.statusCode = ok ? 200 : 404; r.end(JSON.stringify(ok ? { success: true, purchase: { email: 'buyer@example.com', subscription_id: 'x==', refunded: false, chargebacked: false, subscription_ended_at: null, subscription_cancelled_at: null, subscription_failed_at: null } } : { success: false })); }); }).listen(0);
+Object.assign(process.env, { GUMROAD_API_BASE: `http://localhost:${fake.address().port}`, GUMROAD_PRODUCT_ID: 'demo==', GUMROAD_URL: 'https://example.gumroad.com/l/voltfolio' });
 const { default: api } = await import('../netlify/functions/api.mjs');
 const srv = http.createServer(async (q, r) => {
   if (q.url.startsWith('/api/')) { let b = ''; for await (const d of q) b += d; const a = await api(new Request(`http://${q.headers.host}${q.url}`, { method: q.method, body: b || undefined })); r.statusCode = a.status; r.setHeader('content-type', 'application/json'); return r.end(await a.text()); } let f = join(root, decodeURIComponent(q.url.split('?')[0])); if (!existsSync(f) || statSync(f).isDirectory()) f = join(root, 'index.html'); r.setHeader('content-type', types[extname(f)] ?? 'application/octet-stream'); r.end(readFileSync(f)); }).listen(0);
@@ -41,8 +36,6 @@ add('earn', 5); add('zero', 1); add('scam', 4);
 const seed = { v: 1, onboarded: true, goal: 'zero', xp: 860, streak: { count: 6, last: Math.floor(Date.now() / 864e5) }, daysLearned: 9, done, exams: { earn: 90, scam: 100 }, missed: ['zero-1:2'], games: { scam: 10, hold: 42 }, daily: 0, haptics: true, pro: false,
   sim: { seed: 2024, day: 120, cash: 10000, pos: {}, orders: [], fills: [], hist: [[120, 10000]], nextId: 1 } };
 
-const { createHmac } = await import('node:crypto');
-const proKey = `sub_demo1.${createHmac('sha256', process.env.PRO_KEY_SECRET).update('sub_demo1').digest('base64url').slice(0, 32)}`;
 const flows = {
   async firstRun() {
     const { p, shot, tap, go } = await session();
@@ -71,19 +64,17 @@ const flows = {
   },
   async pro() {
     const { shot, tap, go, p } = await session(seed);
-    await go('/pro'); await p.getByText('$29.99').first().waitFor(); await shot('pro'); await tap('Subscribe'); await p.getByText('Your Pro key').waitFor({ timeout: 15000 }); await shot('paid');
-    const key = (await p.evaluate(() => localStorage.getItem('voltfolio.prokey')));
-    if (p.url().includes('session_id')) errs.add('Checkout id was left in the address bar');
-    const two = await session(seed); await two.go('/pro'); await two.tap('I have a Pro key'); await two.p.getByLabel('Pro key').fill('sub_demo1.forged'); await two.tap('Unlock with this key'); await two.p.getByText('isn’t right').waitFor();
-    await two.p.getByLabel('Pro key').fill(key); await two.tap('Unlock with this key'); await two.p.getByText('Your Pro key').waitFor();
-    await two.p.evaluate(() => localStorage.removeItem('voltfolio.prokey')); await two.go('/pro'); await two.p.getByRole('button', { name: 'Subscribe' }).waitFor(); // no key, no Pro
-    subs.sub_ended = { id: 'sub_ended', status: 'canceled', customer: 'cus_1' };
+    await p.route('https://example.gumroad.com/**', (x) => x.fulfill({ contentType: 'text/html', body: 'Gumroad checkout' }));
+    for (const [plan, want] of [['Yearly', 'yearly'], ['Monthly', 'monthly']]) { await go('/pro'); await p.getByText('$29.99').first().waitFor(); if (plan === 'Yearly') await shot('pro'); await p.getByRole('radio', { name: plan }).click(); await tap('Subscribe'); await p.waitForURL(`https://example.gumroad.com/l/voltfolio?${want}=true&wanted=true`); }
+    await go('/pro'); await tap('I have a Pro key'); await p.getByLabel('Pro key').fill(good.replace('A', 'Z')); await tap('Unlock with this key'); await p.getByText('isn’t right').waitFor();
+    await p.getByLabel('Pro key').fill(` ${good.toLowerCase()} `); await tap('Unlock with this key'); await p.getByText('Your Pro key').waitFor(); await shot('paid'); await p.reload(); await p.getByText('Your Pro key').waitFor();
     await go('/game/time'); await tap('Begin year 1'); await tap('Live year 2'); await shot('time'); for (let i = 3; i <= 10; i++) await tap(`Live year ${i}`, { exact: true }); await shot('time-end');
+    const two = await session({ ...seed, pro: true }); await two.go('/pro'); await two.p.getByRole('button', { name: 'Subscribe' }).waitFor(); // no key, no Pro
     await go('/game/growth'); await tap('Lock it in'); await shot('growth');
     await go('/stock/ORBYT'); await tap('Limit order'); await p.getByLabel('Limit price').fill('1'); await p.getByLabel('Amount in dollars').fill('100'); await tap('Place order'); await shot('limit');
   },
   async lessons() {
-    const { p, tap, go } = await session({ ...seed, pro: true }, undefined, 1); await p.addInitScript((k) => localStorage.setItem('voltfolio.prokey', k), proKey);
+    const { p, tap, go } = await session({ ...seed, pro: true }, undefined, 1); await p.addInitScript((k) => localStorage.setItem('voltfolio.prokey', k), good);
     for (const [l, k] of [['zero-3', 1], ['zero-5', 1], ['zero-6', 1], ['portfolio-3', 1], ['markets-2', 1], ['markets-4', 1], ['trading-2', 0], ['trading-3', 0], ['trading-3', 2], ['earn-5', 1]]) { await go('/lesson/' + l); for (let i = 0; i < k; i++) await tap('Next', { exact: true }); await p.waitForTimeout(150); await p.screenshot({ path: `${raw}/viz-${l}-${k}.png` }); }
   },
   async desktop() {

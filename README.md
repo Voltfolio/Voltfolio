@@ -12,25 +12,18 @@ npm run ios        # needs a Mac with Xcode
 
 ## The website
 
-The site is static, plus one small function (`netlify/functions/api.mjs`) that sells Pro through Stripe.
+The site is static, plus one small function (`netlify/functions/api.mjs`) that checks Gumroad license keys for Pro.
 
-**Publish it (about 30 minutes)**
+The live site is on Netlify and updates on every push to `main`. Until `netlify/shop.mjs` is filled in, the free part works and Pro says "not on sale yet".
 
-1. In [Stripe](https://dashboard.stripe.com), start in **test mode**. Create a product "Voltfolio Pro" with two recurring prices: $29.99 yearly and $4.99 monthly. Copy both price IDs. Under Settings > Billing > Customer portal, turn on cancelling. You must be 18+ or have a parent hold the account.
-2. Create a free [Netlify](https://www.netlify.com) account, then in this folder run:
-   ```bash
-   npm install
-   npx netlify-cli login
-   npx netlify-cli init          # choose "create & configure a new project"
-   npx netlify-cli deploy --build --prod
-   ```
-   The site is live now, with the free part working and Pro marked "not on sale yet".
-3. In Netlify, under Project configuration > Environment variables, add `STRIPE_SECRET_KEY`, `STRIPE_PRICE_YEARLY`, `STRIPE_PRICE_MONTHLY` and `PRO_KEY_SECRET` (make one with `openssl rand -hex 32`, and never change it: that would break every key). Mark the secrets as secret, then deploy again.
-4. Buy Pro with Stripe's test card `4242 4242 4242 4242`. Check unlock, Manage subscription and cancel.
-5. Fill in `supportEmail` in `src/lib/config.ts`, so buyers can reach you, and check the terms and privacy pages.
-6. Switch Stripe to live mode, replace the key and both price IDs, and deploy again.
+**Sell Pro**
 
-Good to know: buyers get a **Pro key** to unlock other browsers, because there are no accounts. If someone loses it, find their subscription in Stripe and rebuild the key with `makeKey`. Lesson text ships with the site, so a determined person could dig out Pro content. Website and phone app subscriptions are separate. Sales tax rules vary: look at Stripe Tax before selling widely.
+1. On [Gumroad](https://gumroad.com), make a **membership** product, "Voltfolio Pro", at $4.99 monthly and $29.99 yearly. On its Content tab, insert a **License key**.
+2. Put the product's address and product ID in `netlify/shop.mjs`. Neither is secret.
+3. Buy it yourself while signed in to Gumroad (sellers aren't charged on their own products), then unlock Pro with the key. Check Manage subscription.
+4. Push to `main`.
+
+Good to know: refunded, disputed and ended memberships stop working by themselves, and a cancelled one runs to the end of the paid time. A buyer who loses the key can find it in their Gumroad receipt or library. Keys can be shared: disable a leaked one from the sale on Gumroad. If you change a price on Gumroad, change it in `netlify/shop.mjs` too. Lesson text ships with the site, so a determined person could dig out Pro content. Website and phone app subscriptions are separate.
 
 ## Launch checklist (App Store)
 
