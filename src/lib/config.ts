@@ -4,7 +4,7 @@ import { Platform } from 'react-native';
 export const CONFIG = {
   appName: 'Voltfolio',
   company: 'YOUR NAME OR COMPANY',
-  supportEmail: 'support@example.com',
+  supportEmail: 'contactvoltfolio@gmail.com',
   privacyUrl: 'https://example.com/privacy.html',
   // Apple's standard license covers iOS. Android uses your own page.
   termsUrl: Platform.OS === 'ios' ? 'https://www.apple.com/legal/internet-services/itunes/dev/stdeula/' : 'https://example.com/terms.html',
