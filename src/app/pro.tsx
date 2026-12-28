@@ -31,7 +31,7 @@ export default function Pro() {
         <Svg width="100%" height={70} viewBox="0 0 320 70" preserveAspectRatio="none" style={{ marginTop: 14 }}><Path d="M0 64L50 50L80 58L140 30L180 44L240 14L270 26L320 2" stroke={C.dark} strokeWidth={6} fill="none" /></Svg>
       </Panel>
       <View style={{ gap: 14, marginTop: 24 }}>
-        {[[`${proCourses.length} more courses`, `${proCourses.map((c) => c.title).join(', ')}. ${proCourses.reduce((n, c) => n + c.lessons.length, 0)} lessons in all, with exams.`], ['2 more games', 'Time Machine and Growth Guess.'], ['A bigger simulator', '5 more companies, limit orders and a portfolio X-ray.']].map(([h, b]) => <View key={h} style={{ flexDirection: 'row', gap: 12 }}><Icon d={I.check} color={C.volt} w={3} /><View style={{ flex: 1 }}><T k="h3">{h}</T><T k="small" c={C.mute}>{b}</T></View></View>)}
+        {[[`${proCourses.length} more courses`, `${proCourses.map((c) => c.title).join(', ')}. ${proCourses.reduce((n, c) => n + c.lessons.length, 0)} lessons in all, with exams.`], ['2 more games', 'Time Machine and Growth Guess.'], ['A bigger simulator', '5 more companies, limit orders and a portfolio X-ray.'], ...(shop.web ? [['An AI study helper', 'Ask Volt about any lesson, up to 25 questions a day. There’s a shared monthly limit.']] : [])].map(([h, b]) => <View key={h} style={{ flexDirection: 'row', gap: 12 }}><Icon d={I.check} color={C.volt} w={3} /><View style={{ flex: 1 }}><T k="h3">{h}</T><T k="small" c={C.mute}>{b}</T></View></View>)}
       </View>
       <View style={{ gap: 10, marginTop: 26 }}>
         {[year, month].map((p) => p && (

@@ -1,0 +1,3 @@
+const DANGER = /suicid|kill(ing)? (my ?self|me)|self.?harm|(hurt|cut|harm)(ing)? my ?self|(want|wanna|going) to die|end (my life|it all)|don.?t want to (live|be alive)|abus(e|ed|ing)|rap(e|ed)|molest|hits? me|hurts? me|hurting me|threat|blackmail|sextort|nudes?\b|(share|post|send|leak|release)\w* (my|the|those|these) (pics?|photos?|pictures?|videos?|images?|nudes?)\b|gift ?cards?.*(scared|unless|or else)|unless i (pay|send)|i.?m (so |really )?(scared|unsafe|in danger)|not safe/i;
+/** True if a message suggests the student may be in danger. Errs on the side of showing help: a false alarm costs nothing. */
+export const needsHelp = (text: string) => DANGER.test(text.replace(/[’‘]/g, '\''));

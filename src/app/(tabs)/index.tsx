@@ -1,16 +1,17 @@
 import { router } from 'expo-router';
 import React from 'react';
 import { Pressable, useWindowDimensions, View } from 'react-native';
-import { Art } from '../../components/art';
+import { Art, Volt } from '../../components/art';
 import { Btn, Grid, I, Icon, Panel, T, TabScreen } from '../../components/ui';
 import { COURSES, LESSONS } from '../../data/courses';
 import { tap } from '../../lib/fx';
 import { dayNumber } from '../../lib/math';
+import { usePurchases } from '../../lib/purchases';
 import { courseProgress, lessonOpen, useStore } from '../../lib/store';
 import { C, TONE } from '../../lib/theme';
 
 export default function Learn() {
-  const { s } = useStore(), tiny = useWindowDimensions().width < 370;
+  const { s } = useStore(), { web } = usePurchases(), tiny = useWindowDimensions().width < 370;
   const next = LESSONS.find((l) => !(l.id in s.done) && lessonOpen(s, l.id) && (!l.course.pro || s.pro)) ?? LESSONS.find((l) => !(l.id in s.done) && lessonOpen(s, l.id));
   const daily = s.daily === dayNumber();
   return (
@@ -43,6 +44,9 @@ export default function Learn() {
           </Pressable>
         ))}
       </View>
+      {web && <Pressable accessibilityRole="button" onPress={() => { tap(); router.push('/study'); }} style={{ marginTop: 12 }}>
+        <Panel cut={14} style={{ padding: 16, flexDirection: 'row', alignItems: 'center', gap: 14 }}><Volt size={44} /><View style={{ flex: 1 }}><T k="h3">Study with Volt</T><T k="small" c={C.mute}>Ask the AI study helper{s.pro ? '' : ', Pro'}</T></View><Icon d={I.next} color={C.mute} /></Panel>
+      </Pressable>}
       <T k="h1" style={{ marginTop: 36, marginBottom: 14 }}>Courses</T>
       <Grid>
         {COURSES.map((c) => {

@@ -12,7 +12,7 @@ npm run ios        # needs a Mac with Xcode
 
 ## The website
 
-The site is static, plus one small function (`netlify/functions/api.mjs`) that checks Gumroad license keys for Pro.
+The site is static, plus two small functions: one checks Gumroad license keys for Pro (`netlify/functions/api.mjs`), the other runs the study chat (`netlify/study.mjs`).
 
 The live site is on Netlify and updates on every push to `main`. Until `netlify/shop.mjs` is filled in, the free part works and Pro says "not on sale yet".
 
@@ -24,6 +24,10 @@ The live site is on Netlify and updates on every push to `main`. Until `netlify/
 4. Push to `main`.
 
 Good to know: refunded, disputed and ended memberships stop working by themselves, and a cancelled one runs to the end of the paid time. A buyer who loses the key can find it in their Gumroad receipt or library. Keys can be shared: disable a leaked one from the sale on Gumroad. If you change a price on Gumroad, change it in `netlify/shop.mjs` too. Lesson text ships with the site, so a determined person could dig out Pro content. Website and phone app subscriptions are separate.
+
+**Study chat (Pro, website only)**
+
+`netlify/study.mjs` answers through Netlify's AI Gateway, so there is no AI key to manage: it uses the Netlify account's credits. **On Netlify's free plan, running out of credits takes the whole site offline**, so limits are counted before each question: 25 a day for each member and 1,200 a month for the site. After moving to a paid Netlify plan, raise the second one with the `STUDY_MONTHLY_LIMIT` environment variable. Chats aren't saved. Read "Report this answer" emails and adjust the rules at the top of the file.
 
 ## Launch checklist (App Store)
 
